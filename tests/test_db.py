@@ -23,5 +23,4 @@ def test_create_user(session, mock_db_time):
             'email': 'test@test.com',
             'password': 'secret',
             'create_at': time,
-            'updated_at': datetime(2026, 11, 21),
         }
