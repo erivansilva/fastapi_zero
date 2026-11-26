@@ -1,13 +1,20 @@
 from http import HTTPStatus
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_session
 from models import User
-from schema import Message, UserList, UserPublic, UserSchema
+from schema import Message, Token, UserList, UserPublic, UserSchema
+from security import (
+    create_access_token,
+    get_current_user,
+    get_password_hash,
+    verify_password,
+)
 
 app = FastAPI(version='1.0.0')
 
@@ -37,7 +44,9 @@ async def create_users(
                 status_code=HTTPStatus.CONFLICT, detail='Nome já cadastrado'
             )
     db_user = User(
-        username=user.username, password=user.password, email=user.email
+        username=user.username,
+        password=get_password_hash(user.password),
+        email=user.email,
     )
     session.add(db_user)
     session.commit()
@@ -48,7 +57,10 @@ async def create_users(
 
 @app.get('/users/', status_code=HTTPStatus.OK, response_model=UserList)
 async def read_user(
-    limit: int = 10, offset: int = 0, session: Session = Depends(get_session)
+    limit: int = 10,
+    offset: int = 0,
+    session: Session = Depends(get_session),
+    current_user=Depends(get_current_user),
 ):
     users = session.scalars(select(User).limit(limit).offset(offset))
     return {'users': users}
@@ -58,41 +70,65 @@ async def read_user(
     '/users/{user_id}', status_code=HTTPStatus.OK, response_model=UserPublic
 )
 async def update_user(
-    user_id: int, user: UserSchema, session: Session = Depends(get_session)
+    user_id: int,
+    user: UserSchema,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
 ):
-    user_db = session.scalar(select(User).where(User.id == user_id))
-
-    if not user_db:
+    if current_user.id != user_id:
         raise HTTPException(
-            status_code=HTTPStatus.NOT_FOUND, detail='Usuário não existe!'
+            status_code=HTTPStatus.FORBIDDEN, detail='Você não tem permissão'
         )
     try:
-        user_db.username = user.username
-        user_db.password = user.password
-        user_db.email = user.email
+        current_user.username = user.username
+        current_user.password = get_password_hash(user.password)
+        current_user.email = user.email
 
         session.commit()
-        session.refresh(user_db)
+        session.refresh(current_user)
     except IntegrityError:
         raise HTTPException(
             status_code=HTTPStatus.CONFLICT,
             detail='Usuário ou Email já cadastrado',
         )
 
-    return user_db
+    return current_user
 
 
 @app.delete(
     '/users/{user_id}', status_code=HTTPStatus.OK, response_model=Message
 )
-async def delete_user(user_id: int, session: Session = Depends(get_session)):
-    user_db = session.scalar(select(User).where(User.id == user_id))
-
-    if not user_db:
+async def delete_user(
+    user_id: int,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.id != user_id:
         raise HTTPException(
-            status_code=HTTPStatus.NOT_FOUND, detail='Usuário não encontrado'
+            status_code=HTTPStatus.FORBIDDEN, detail='Você não tem permissão'
         )
-    session.delete(user_db)
+    session.delete(current_user)
     session.commit()
 
     return {'message': 'Usuário deletado com sucesso!'}
+
+
+@app.post('/token', response_model=Token)
+def login_fro_access_token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    session: Session = Depends(get_session),
+):
+    user = session.scalar(select(User).where(User.email == form_data.username))
+
+    if not user:
+        raise HTTPException(
+            status_code=HTTPStatus.UNAUTHORIZED,
+            detail='E-mail ou senha incorretos',
+        )
+    if not verify_password(form_data.password, user.password):
+        raise HTTPException(
+            status_code=HTTPStatus.UNAUTHORIZED,
+            detail='E-mail ou senha incorretos',
+        )
+    access_token = create_access_token({'sub': user.email})
+    return {'access_token': access_token, 'token_type': 'Bearer'}

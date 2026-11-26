@@ -10,26 +10,22 @@ def test_root_deve_retornar_ola_mundo(client):
     assert response.json() == {'message': 'Olá mundo'}
 
 
-def test_read_users(client):
-    response = client.get('/users/')
-
-    assert response.status_code == HTTPStatus.OK
-    assert response.json() == {'users': []}
-
-
-def test_read_users_with_user(client, user):
+def test_read_users(client, user, token):
 
     userschema = UserPublic.model_validate(user).model_dump()
-    response = client.get('/users/')
+    response = client.get(
+        '/users/', headers={'Authorization': f'Bearer {token}'}
+    )
 
     assert response.status_code == HTTPStatus.OK
     assert response.json() == {'users': [userschema]}
 
 
-def test_update_user(client, user):
+def test_update_user(client, user, token):
 
     response = client.put(
         f'/users/{user.id}',
+        headers={'Authorization': f'Bearer {token}'},
         json={
             'username': 'Erivan',
             'email': 'erivan@example.com',
@@ -45,10 +41,11 @@ def test_update_user(client, user):
     }
 
 
-def test_update_user_conflit(client, user):
+def test_update_integrity_error(client, user, token):
     # Inserrirndo registro para conflito
     client.post(
         '/users',
+        headers={'Authorization': f'Bearer {token}'},
         json={
             'username': 'erivanalves',
             'password': '1234',
@@ -58,6 +55,7 @@ def test_update_user_conflit(client, user):
 
     response = client.put(
         f'/users/{user.id}',
+        headers={'Authorization': f'Bearer {token}'},
         json={
             'username': 'erivanalves',
             'password': '1234',
@@ -68,28 +66,37 @@ def test_update_user_conflit(client, user):
     assert response.json() == {'detail': 'Usuário ou Email já cadastrado'}
 
 
-def test_update_user_not_found(client):
-    response = client.put(
-        '/users/0',
-        json={
-            'username': 'Erivan',
-            'email': 'erivan@example.com',
-            'password': '1234secret',
-        },
+# def test_update_user_not_found(client, token):
+#    response = client.put(
+#        '/users/0',
+#        headers={'Authorization': f'Bearer {token}'},
+#        json={
+#            'username': 'Erivan',
+#            'email': 'erivan@example.com',
+#            'password': '1234secret',
+#        },
+#    )
+#    assert response.status_code == HTTPStatus.NOT_FOUND
+#    assert response.json() == {'detail': 'Usuário não existe!'}
+
+
+def test_delete_user(client, user, token):
+    response = client.delete(
+        f'/users/{user.id}',
+        headers={'Authorization': f'Bearer {token}'},
     )
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {'detail': 'Usuário não existe!'}
-
-
-def test_delete_user(client, user):
-    response = client.delete('/users/1')
 
     assert response.status_code == HTTPStatus.OK
     assert response.json() == {'message': 'Usuário deletado com sucesso!'}
 
 
-def test_delete_user_not_found(client):
-    response = client.delete('/users/0')
+def test_get_token(client, user):
+    response = client.post(
+        '/token',
+        data={'username': user.email, 'password': user.clean_password},
+    )
+    token = response.json()
 
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {'detail': 'Usuário não encontrado'}
+    assert response.status_code == HTTPStatus.OK
+    assert token['token_type'] == 'Bearer'
+    assert 'access_token' in token
