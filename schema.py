@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class Message(BaseModel):
@@ -32,4 +32,10 @@ class UserList(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FilterPage(BaseModel):
+    limit: int = Field(ge=0, default=10)
+    offset: int = Field(ge=0, default=0)
     model_config = ConfigDict(from_attributes=True)

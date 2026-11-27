@@ -1,0 +1,103 @@
+from http import HTTPStatus
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from database import get_session
+from models import User
+from schema import FilterPage, Message, UserList, UserPublic, UserSchema
+from security import (
+    get_current_user,
+    get_password_hash,
+)
+
+router = APIRouter(prefix='/users', tags=['users'])
+Session = Annotated[Session, Depends(get_session)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+@router.post('/', status_code=HTTPStatus.CREATED, response_model=UserPublic)
+async def create_users(user: UserSchema, session: Session):
+
+    db_user = session.scalar(
+        select(User).where(
+            (User.email == user.email) | (User.username == user.username)
+        )
+    )
+    if db_user:
+        if db_user.username == user.username:
+            raise HTTPException(
+                status_code=HTTPStatus.CONFLICT, detail='Email já cadastrado'
+            )
+        elif db_user.email == db_user.email:
+            raise HTTPException(
+                status_code=HTTPStatus.CONFLICT, detail='Nome já cadastrado'
+            )
+    db_user = User(
+        username=user.username,
+        password=get_password_hash(user.password),
+        email=user.email,
+    )
+    session.add(db_user)
+    session.commit()
+    session.refresh(db_user)
+
+    return db_user
+
+
+@router.get('/', status_code=HTTPStatus.OK, response_model=UserList)
+async def read_user(
+    session: Session,
+    current_user: CurrentUser,
+    filter_user: Annotated[FilterPage, Query()],
+):
+    users = session.scalars(
+        select(User).limit(filter_user.limit).offset(filter_user.offset)
+    )
+    return {'users': users}
+
+
+@router.put('/{user_id}', status_code=HTTPStatus.OK, response_model=UserPublic)
+async def update_user(
+    user_id: int,
+    user: UserSchema,
+    session: Session,
+    current_user: CurrentUser,
+):
+    if current_user.id != user_id:
+        raise HTTPException(
+            status_code=HTTPStatus.FORBIDDEN, detail='Você não tem permissão'
+        )
+    try:
+        current_user.username = user.username
+        current_user.password = get_password_hash(user.password)
+        current_user.email = user.email
+
+        session.commit()
+        session.refresh(current_user)
+    except IntegrityError:
+        raise HTTPException(
+            status_code=HTTPStatus.CONFLICT,
+            detail='Usuário ou Email já cadastrado',
+        )
+
+    return current_user
+
+
+@router.delete('/{user_id}', status_code=HTTPStatus.OK, response_model=Message)
+async def delete_user(
+    user_id: int,
+    session: Session,
+    current_user: CurrentUser,
+):
+    if current_user.id != user_id:
+        raise HTTPException(
+            status_code=HTTPStatus.FORBIDDEN, detail='Você não tem permissão'
+        )
+    session.delete(current_user)
+    session.commit()
+
+    return {'message': 'Usuário deletado com sucesso!'}

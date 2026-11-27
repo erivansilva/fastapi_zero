@@ -11,6 +11,7 @@ from app import app
 from database import get_session
 from models import User, table_registry
 from security import get_password_hash
+from settings import Settings
 
 
 @pytest.fixture
@@ -81,7 +82,12 @@ def user(session: Session):
 @pytest.fixture
 def token(client, user):
     response = client.post(
-        '/token',
+        '/auth/token',
         data={'username': user.email, 'password': user.clean_password},
     )
     return response.json()['access_token']
+
+
+@pytest.fixture
+def settings():
+    return Settings()
