@@ -1,11 +1,9 @@
 <<<<<<< HEAD
 FastAPI
 =======
-# fastapi_zero
 >>>>>>> aa43d6352099f1e02dfd513965e8d1a513471af0
 
 
-# fast_zero
 
 API REST feita com **FastAPI**, **SQLAlchemy**, **Pydantic** e autenticação **JWT** (OAuth2 com Argon2 via `pwdlib` e PyJWT)[cite: 1, 2, 5, 6, 7, 8].
 
