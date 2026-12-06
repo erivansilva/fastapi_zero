@@ -27,4 +27,5 @@ async def test_create_user(session, mock_db_time):
             'email': 'test@test.com',
             'password': 'secret',
             'create_at': time,
+            'todos': [],
         }
